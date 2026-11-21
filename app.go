@@ -799,8 +799,13 @@ func (a *App) RemoveBaseFolder(path string) error {
 
 func (a *App) ExploreFolder(path string, sortMode string, sortOrder string) ([]explorer.ExplorerEntry, error) {
 	entries, err := a.explorerMod.ListDirectoryWithSort(path, sortMode, sortOrder)
-	if err == nil && a.settings().Get().EnableHistory {
-		a.explorerMod.RecordFolderVisit(path)
+	if err == nil && a.settings().Get().EnableHistory && a.explorerMod.RecordFolderVisit(path) {
+		// Mirror the visit into the reading history so Home/History lists update
+		// as soon as a folder is entered (same trigger as Recently Viewed).
+		imageCount := a.fileLoader().GetShallowImageCount(path)
+		if touchErr := a.historyMod.TouchHistory(path, filepath.Base(path), imageCount); touchErr != nil {
+			a.services.Logger.Warnf("[History] Failed to record visit for %s: %v", path, touchErr)
+		}
 	}
 	return entries, err
 }

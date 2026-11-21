@@ -92,6 +92,14 @@ Wails v2 (Go 1.25 backend, React 18 + TypeScript + Vite frontend). State: Zustan
 - `GetTabs()`, `SaveTabs()` — tabs persistence via backend (per-library)
 - **Library switching** — frontend listens to `library_switched` event via Wails runtime and re-fetches settings + tabs from the new library's database
 
+### History & Recently Viewed
+- Two separate SQLite tables, both recorded when a **leaf image folder** (images directly, no subdirectories) is entered from the Explorer through `App.ExploreFolder()`:
+  - `recently_visited` → virtual "Recently Viewed" folder (`explorer.RecordFolderVisit()`, returns whether the folder qualifies).
+  - `history` → Home and History tabs (`history.TouchHistory()` → `HistoryRepository.Touch()`).
+- `Touch` never alters reading progress: existing entries only refresh `lastRead`/`folderName`, missing entries are created with the folder's shallow image count and progress `0`. Actual progress is written by the viewer (`saveProgress()` in `useViewerHistory.ts`: on folder switch, lateral page change, beforeunload, go-to-start).
+- Every `history` write emits the `history_updated` Wails event (`Module.emitHistoryUpdated()`, no-op when the Wails ctx is not set yet) and both frontend lists (`useHomeHistory`, `useHistoryData`) reload on it.
+- Recording is gated by `EnableHistory` + "Anonymous Mode" (`Module.canRecord()`) and by the `EnableHistory` check in `App.ExploreFolder`.
+
 ## Conventions
 - **Commits**: English only, conventional format (`type: description`), no Spanish characters (see `.cursorrules`)
 - **Pre-commit tests**: Always run both backend and frontend tests before committing (`go test ./...` + `cd frontend && npm run test`). If tests fail, fix before committing.
