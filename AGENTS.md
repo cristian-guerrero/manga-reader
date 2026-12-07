@@ -154,8 +154,9 @@ Wails v2 (Go 1.25 backend, React 18 + TypeScript + Vite frontend). State: Zustan
 ## Build Notes
 - **Linux**: Uses `build-appimage.sh` (not standard `wails build`) to produce AppImage with FUSE-free tooling
 - **Windows**: Standard `wails build -platform windows/amd64`
-- **macOS**: `wails build -platform darwin/universal` (CI builds universal binary)
-- **CI**: GitHub Actions on push to `main` or version tags; Linux requires `libgtk-3-dev libwebkit2gtk-4.1-dev libfuse2 libappstream-glib-dev`, uses Node.js 20 and Go 1.24
+- **macOS**: `wails build -platform darwin/universal` (CI builds universal binary). CI runs on `macos-15-intel` (x64), **not** `macos-latest`: the arm64 pool has chronic capacity shortages (jobs are cancelled after ~15 min with "The job was not acquired by Runner of type hosted even after multiple attempts"). The universal binary cross-compiles arm64 + amd64 from the Intel runner
+- **CI**: GitHub Actions on push to `main`, version tags, PRs to `main`, and manual `workflow_dispatch` (re-run the whole pipeline from the Actions tab without a push); Linux requires `libgtk-3-dev libwebkit2gtk-4.1-dev libfuse2 libappstream-glib-dev`, uses Node.js 20 and Go 1.24
+- **CI troubleshooting**: a run ending in `startup_failure` with 0 jobs never created any job (GitHub-side prep failure or a poisoned rerun) — no logs exist, reruns usually fail the same way; trigger a fresh run instead of re-running. `macos-latest`-based binary workflows (`build-avif-binaries.yml`, `build-webp-binaries.yml`, `build-onnx-runner.yml`) intentionally stay on arm64 because they emit `*-darwin-arm64` artifacts
 - **Additional workflows** (manual trigger via `workflow_dispatch`):
   - `build-avif-binaries.yml` — builds native AVIF libraries (`libavif.dll`/`libavif.so`)
   - `build-webp-binaries.yml` — builds native WebP libraries (`libwebp.dll`/`libwebp.so`)
