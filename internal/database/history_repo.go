@@ -4,6 +4,7 @@ import (
 	"crypto/md5"
 	"fmt"
 	"manga-visor/internal/persistence"
+	"path/filepath"
 	"sort"
 	"sync"
 	"time"
@@ -69,6 +70,54 @@ func (r *HistoryRepository) Add(entry persistence.HistoryEntry) error {
 		r.entries = append(r.entries, entry)
 	}
 
+	r.sortAndTrim()
+	return r.writeAll()
+}
+
+// Touch records a folder visit without altering the reading progress.
+// Existing entries only get their lastRead (and folder name) refreshed, so
+// re-entering a folder moves it to the top without losing the saved position.
+// Missing entries are created with the given total image count.
+func (r *HistoryRepository) Touch(folderPath string, folderName string, totalImages int) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if folderPath == "" {
+		return nil
+	}
+	if folderName == "" {
+		folderName = filepath.Base(folderPath)
+	}
+
+	id := historyID(folderPath)
+	now := time.Now().UTC().Format(time.RFC3339)
+
+	for i, e := range r.entries {
+		if e.ID == id {
+			r.entries[i].LastRead = now
+			r.entries[i].FolderName = folderName
+			r.sortAndTrim()
+			return r.writeAll()
+		}
+	}
+
+	r.entries = append(r.entries, persistence.HistoryEntry{
+		ID:             id,
+		FolderPath:     folderPath,
+		FolderName:     folderName,
+		LastImage:      "",
+		LastImageIndex: 0,
+		ScrollPosition: 0,
+		TotalImages:    totalImages,
+		LastRead:       now,
+	})
+	r.sortAndTrim()
+	return r.writeAll()
+}
+
+// sortAndTrim orders entries by lastRead (most recent first) and enforces the
+// maximum number of stored entries. Callers must hold the write lock.
+func (r *HistoryRepository) sortAndTrim() {
 	sort.Slice(r.entries, func(i, j int) bool {
 		return r.entries[i].LastRead > r.entries[j].LastRead
 	})
@@ -76,8 +125,6 @@ func (r *HistoryRepository) Add(entry persistence.HistoryEntry) error {
 	if len(r.entries) > maxHistoryEntries {
 		r.entries = r.entries[:maxHistoryEntries]
 	}
-
-	return r.writeAll()
 }
 
 func (r *HistoryRepository) Remove(folderPath string) error {

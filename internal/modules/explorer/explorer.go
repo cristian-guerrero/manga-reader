@@ -1502,23 +1502,26 @@ func (m *Module) listRecentFoldersAsEntries(sortMode string, sortOrder string) [
 
 // RecordFolderVisit records a folder as recently visited, but only if it contains
 // images directly (leaf image folders). Parent/container folders are skipped to avoid duplicates.
-func (m *Module) RecordFolderVisit(path string) {
+// It reports whether the folder qualifies as a recordable visit so the caller can
+// mirror the same visit into the reading history.
+func (m *Module) RecordFolderVisit(path string) bool {
 	if m.recentFolders == nil || path == "" || path == RecentFoldersVirtualPath {
-		return
+		return false
 	}
 	name := filepath.Base(path)
 	if name == "" || name == "." || name == string(filepath.Separator) {
-		return
+		return false
 	}
 	// Only record leaf image folders (folders that contain images directly, no subdirectories)
 	if m.fileLoader.GetShallowImageCount(path) == 0 || m.fileLoader.HasSubdirectories(path) {
-		return
+		return false
 	}
 	if err := m.recentFolders.Add(path, name); err != nil {
 		if m.logger != nil {
 			m.logger.Warnf("[Explorer] Failed to record recent visit for %s: %v", path, err)
 		}
 	}
+	return true
 }
 
 // GetRecentFolders returns the list of recently visited folders with thumbnails

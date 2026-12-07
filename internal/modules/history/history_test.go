@@ -194,3 +194,92 @@ func TestModule_ClearHistory_Persistence(t *testing.T) {
 		t.Errorf("expected 0 entries after clear, got %d", len(entries))
 	}
 }
+
+func TestModule_TouchHistory_CreatesEntryOnVisit(t *testing.T) {
+	m := newTestModule(t)
+
+	if err := m.TouchHistory("/manga/new-chapter", "New Chapter", 42); err != nil {
+		t.Fatalf("TouchHistory() error = %v", err)
+	}
+
+	entry := m.GetHistoryEntry("/manga/new-chapter")
+	if entry == nil {
+		t.Fatal("expected history entry to be created when entering a folder")
+	}
+	if entry.FolderName != "New Chapter" {
+		t.Errorf("FolderName = %q, want %q", entry.FolderName, "New Chapter")
+	}
+	if entry.TotalImages != 42 {
+		t.Errorf("TotalImages = %d, want 42", entry.TotalImages)
+	}
+	if entry.LastImage != "" || entry.LastImageIndex != 0 || entry.ScrollPosition != 0 {
+		t.Errorf("unexpected reading progress for a never read folder: %+v", entry)
+	}
+	if entry.LastRead == "" {
+		t.Error("LastRead should be set")
+	}
+}
+
+func TestModule_TouchHistory_PreservesReadingProgress(t *testing.T) {
+	m := newTestModule(t)
+
+	m.history.Add(persistence.HistoryEntry{
+		FolderPath: "/manga/read-chapter", FolderName: "Read Chapter",
+		LastImage: "10.jpg", LastImageIndex: 9, ScrollPosition: 1500,
+		TotalImages: 50, LastRead: "2020-01-01T00:00:00Z",
+	})
+
+	if err := m.TouchHistory("/manga/read-chapter", "Renamed Chapter", 50); err != nil {
+		t.Fatalf("TouchHistory() error = %v", err)
+	}
+
+	entry := m.GetHistoryEntry("/manga/read-chapter")
+	if entry == nil {
+		t.Fatal("expected history entry to still exist after a visit")
+	}
+	if entry.LastImage != "10.jpg" || entry.LastImageIndex != 9 ||
+		entry.ScrollPosition != 1500 || entry.TotalImages != 50 {
+		t.Errorf("reading progress was overwritten: %+v", entry)
+	}
+	if entry.FolderName != "Renamed Chapter" {
+		t.Errorf("FolderName = %q, want %q", entry.FolderName, "Renamed Chapter")
+	}
+	if entry.LastRead <= "2020-01-01T00:00:00Z" {
+		t.Errorf("LastRead = %q, want a newer timestamp", entry.LastRead)
+	}
+}
+
+func TestModule_TouchHistory_MovesVisitedFolderToTop(t *testing.T) {
+	m := newTestModule(t)
+
+	m.history.Add(persistence.HistoryEntry{
+		FolderPath: "/manga/older", FolderName: "Older", TotalImages: 10,
+		LastRead: "2020-01-01T00:00:00Z",
+	})
+
+	if err := m.TouchHistory("/manga/visited", "Visited", 10); err != nil {
+		t.Fatalf("TouchHistory() error = %v", err)
+	}
+
+	entries := m.GetHistory()
+	if len(entries) != 2 {
+		t.Fatalf("expected 2 entries, got %d", len(entries))
+	}
+	if entries[0].FolderPath != "/manga/visited" {
+		t.Errorf("entries[0].FolderPath = %q, want the visited folder first", entries[0].FolderPath)
+	}
+}
+
+func TestModule_TouchHistory_Disabled(t *testing.T) {
+	m := newTestModule(t)
+
+	m.settings.Update(map[string]interface{}{"enableHistory": false})
+
+	if err := m.TouchHistory("/manga/disabled", "Disabled", 10); err != nil {
+		t.Fatalf("TouchHistory() error = %v", err)
+	}
+
+	if entries := m.GetHistory(); len(entries) != 0 {
+		t.Errorf("expected history to remain empty when disabled, got %d entries", len(entries))
+	}
+}
