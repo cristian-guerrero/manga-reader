@@ -8,6 +8,7 @@ package downloader
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -408,6 +409,69 @@ func TestIntegration_FetchMangaInfo_IMHentaiTo(t *testing.T) {
 			}
 
 			t.Logf("Successfully fetched gallery: %s with %d images (%s)", info.SeriesName, len(info.Images), first.URL)
+		})
+	}
+}
+
+// TestIntegration_FetchMangaInfo_SubManhwa verifica que FetchMangaInfo liste todos
+// los capitulos de una serie. La pagina solo pinta el ultimo bloque de capitulos
+// en el HTML y el resto se carga por AJAX, asi que un scraping superficial
+// devuelve muy pocos capitulos.
+func TestIntegration_FetchMangaInfo_SubManhwa(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping integration test in short mode")
+	}
+
+	module := newTestModuleDownloader(t)
+
+	testCases := []struct {
+		url         string
+		minChapters int
+	}{
+		{url: "https://submanhwa.com/serie/mi-novia-ha-sido-entrenada-novela-2", minChapters: 300},
+		{url: "https://submanhwa.com/serie/boku-no-kokoro-no-yabai-yatsu", minChapters: 1},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.url, func(t *testing.T) {
+			info, err := module.FetchMangaInfo(tc.url)
+			if err != nil {
+				t.Fatalf("Error fetching %s: %v", tc.url, err)
+			}
+
+			if info == nil {
+				t.Fatal("Got nil SiteInfo")
+			}
+
+			if info.Type != "series" {
+				t.Fatalf("Expected series type, got %q", info.Type)
+			}
+			if info.SiteID != "submanhwa" {
+				t.Errorf("Expected SiteID 'submanhwa', got %q", info.SiteID)
+			}
+			if len(info.Chapters) < tc.minChapters {
+				t.Errorf("Got %d chapters, expected at least %d", len(info.Chapters), tc.minChapters)
+			}
+
+			// Chapters must come ordered from first to last (0.1, 1, 2, ...).
+			var prev float64
+			hasPrev := false
+			for _, c := range info.Chapters {
+				v, err := strconv.ParseFloat(c.ID, 64)
+				if err != nil {
+					hasPrev = false
+					continue
+				}
+				if hasPrev && v < prev {
+					t.Fatalf("Chapter %q is out of order (previous was %q)", c.ID, strconv.FormatFloat(prev, 'f', -1, 64))
+				}
+				if hasPrev && v == prev {
+					t.Fatalf("Duplicate chapter %q", c.ID)
+				}
+				prev, hasPrev = v, true
+			}
+
+			t.Logf("Fetched %d chapters for %s", len(info.Chapters), info.SeriesName)
 		})
 	}
 }
