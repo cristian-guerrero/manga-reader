@@ -58,26 +58,7 @@ func (d *SubManhwaDownloader) GetImages(viewerURL string) (*SiteInfo, error) {
 		return d.parseSeries(bodyStr, viewerURL)
 	}
 
-	seriesName := "Unknown"
-	chapterName := "Chapter"
-
-	// Extrar Título: <title> Boku no Kokoro no Yabai Yatsu capitulo 185.00 manhwa </title>
-	reTitle := regexp.MustCompile(`(?s)<title>\s*(.*?)\s*</title>`)
-	if match := reTitle.FindStringSubmatch(bodyStr); len(match) > 1 {
-		title := html.UnescapeString(strings.TrimSpace(match[1]))
-		lowerTitle := strings.ToLower(title)
-		if idx := strings.Index(lowerTitle, "capitulo"); idx != -1 {
-			seriesName = strings.TrimSpace(title[:idx])
-			chapterPart := title[idx:]
-			if midx := strings.Index(strings.ToLower(chapterPart), "manhwa"); midx != -1 {
-				chapterName = strings.TrimSpace(chapterPart[:midx])
-			} else {
-				chapterName = strings.TrimSpace(chapterPart)
-			}
-		} else {
-			seriesName = title
-		}
-	}
+	seriesName, chapterName := parseChapterNames(bodyStr, viewerURL)
 
 	var images []ImageDownload
 	// <img class="img-responsive" src="..." data-src='https://w1.submanhwa.com/file/submanhwa/003097420203.png' alt='...'/>
@@ -120,6 +101,124 @@ func (d *SubManhwaDownloader) GetImages(viewerURL string) (*SiteInfo, error) {
 		DownloadDelay: 500 * time.Millisecond,
 		Type:          "single",
 	}, nil
+}
+
+// parseChapterNames extracts the series and chapter names of a chapter page, which
+// become the download folders (<site>/<series>/<chapter>).
+//
+// The JSON-LD breadcrumb is authoritative:
+//
+//	{"@type":"BreadcrumbList","itemListElement":[
+//	  {"name":"SubManhwa"},{"name":"Mi Novia ha sido Entrenada - NOVELA"},{"name":"Capítulo 53"}]}
+//
+// The <title> tag is only a fallback for pages without it.
+func parseChapterNames(bodyStr, viewerURL string) (string, string) {
+	seriesName := "Unknown"
+	chapterName := "Chapter"
+
+	if names := subManhwaBreadcrumbNames(bodyStr); len(names) >= 3 {
+		return strings.TrimSpace(names[len(names)-2]), strings.TrimSpace(names[len(names)-1])
+	}
+
+	reTitle := regexp.MustCompile(`(?s)<title>\s*(.*?)\s*</title>`)
+	match := reTitle.FindStringSubmatch(bodyStr)
+	if len(match) > 1 {
+		title := html.UnescapeString(strings.TrimSpace(match[1]))
+		// Drop the site suffix ("... en Español | SubManhwa").
+		for _, sep := range []string{" | SubManhwa", " - Submanhwa.com", " - SubManhwa.com"} {
+			if idx := strings.Index(title, sep); idx != -1 {
+				title = strings.TrimSpace(title[:idx])
+				break
+			}
+		}
+
+		lower := strings.ToLower(title)
+		idx := subManhwaChapterMarker(lower)
+		if idx == -1 {
+			seriesName = title
+		} else {
+			seriesName = strings.TrimSpace(title[:idx])
+			chapterPart := title[idx:]
+			lowerPart := strings.ToLower(chapterPart)
+			// Cut everything after the number ("Capítulo 53 en Español", "capitulo 185.00 manhwa").
+			cut := -1
+			for _, stop := range []string{" en español", " manhwa", " en "} {
+				if i := strings.Index(lowerPart, stop); i != -1 && (cut == -1 || i < cut) {
+					cut = i
+				}
+			}
+			if cut > 0 {
+				chapterPart = chapterPart[:cut]
+			}
+			if trimmed := strings.TrimSpace(chapterPart); trimmed != "" {
+				chapterName = trimmed
+			}
+		}
+	}
+
+	// Last resort: build "Capítulo <n>" from the URL, e.g. .../slug/53.
+	if chapterName == "Chapter" {
+		if parts := strings.Split(strings.TrimSuffix(viewerURL, "/"), "/"); len(parts) > 0 {
+			if last := parts[len(parts)-1]; last != "" && last != "serie" {
+				chapterName = "Capítulo " + last
+			}
+		}
+	}
+
+	return seriesName, chapterName
+}
+
+// subManhwaChapterMarker returns the index of "capitulo"/"capítulo" (the page may
+// use either spelling), or -1.
+func subManhwaChapterMarker(lowerTitle string) int {
+	if idx := strings.Index(lowerTitle, "capitulo"); idx != -1 {
+		return idx
+	}
+	return strings.Index(lowerTitle, "capítulo")
+}
+
+var reSubManhwaLDJSON = regexp.MustCompile(`(?s)<script[^>]*type="application/ld\+json"[^>]*>(.*?)</script>`)
+
+type subManhwaLDItem struct {
+	Name string `json:"name"`
+}
+
+type subManhwaLDNode struct {
+	Type  json.RawMessage   `json:"@type"`
+	Graph []subManhwaLDNode `json:"@graph"`
+	Items []subManhwaLDItem `json:"itemListElement"`
+}
+
+func (n subManhwaLDNode) isBreadcrumb() bool {
+	return strings.Contains(strings.ToLower(string(n.Type)), "breadcrumblist")
+}
+
+// subManhwaBreadcrumbNames returns the labels of the JSON-LD breadcrumb, e.g.
+// ["SubManhwa", "Mi Novia ha sido Entrenada - NOVELA", "Capítulo 53"].
+func subManhwaBreadcrumbNames(body string) []string {
+	for _, match := range reSubManhwaLDJSON.FindAllStringSubmatch(body, -1) {
+		var doc subManhwaLDNode
+		if err := json.Unmarshal([]byte(strings.TrimSpace(match[1])), &doc); err != nil {
+			continue
+		}
+
+		nodes := append([]subManhwaLDNode{doc}, doc.Graph...)
+		for _, node := range nodes {
+			if !node.isBreadcrumb() {
+				continue
+			}
+			names := make([]string, 0, len(node.Items))
+			for _, item := range node.Items {
+				if name := strings.TrimSpace(item.Name); name != "" {
+					names = append(names, name)
+				}
+			}
+			if len(names) >= 2 {
+				return names
+			}
+		}
+	}
+	return nil
 }
 
 func (d *SubManhwaDownloader) parseSeries(bodyStr, seriesURL string) (*SiteInfo, error) {

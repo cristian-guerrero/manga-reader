@@ -153,6 +153,53 @@ func TestSubManhwaParseSeries_ListFallsBack(t *testing.T) {
 	}
 }
 
+// TestParseChapterNames verifies the download folder names come from the
+// JSON-LD breadcrumb instead of the noisy <title> tag.
+func TestParseChapterNames(t *testing.T) {
+	const jsonLD = `<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"SubManhwa","item":"https://submanhwa.com"},{"@type":"ListItem","position":2,"name":"Mi Novia ha sido Entrenada - NOVELA","item":"https://submanhwa.com/serie/mi-novia-ha-sido-entrenada-novela-2"},{"@type":"ListItem","position":3,"name":"Capítulo 53","item":"https://submanhwa.com/serie/mi-novia-ha-sido-entrenada-novela-2/53"}]}</script>`
+
+	cases := []struct {
+		name string
+		body string
+		url  string
+		want []string // series, chapter
+	}{
+		{
+			name: "json-ld breadcrumb wins",
+			body: jsonLD + `<title>Mi Novia ha sido Entrenada - NOVELA Capítulo 53 en Español | SubManhwa</title>`,
+			url:  "https://submanhwa.com/serie/mi-novia-ha-sido-entrenada-novela-2/53",
+			want: []string{"Mi Novia ha sido Entrenada - NOVELA", "Capítulo 53"},
+		},
+		{
+			name: "title fallback with accent and site suffix",
+			body: `<title>Mi Novia ha sido Entrenada - NOVELA Capítulo 53 en Español | SubManhwa</title>`,
+			url:  "https://submanhwa.com/serie/mi-novia-ha-sido-entrenada-novela-2/53",
+			want: []string{"Mi Novia ha sido Entrenada - NOVELA", "Capítulo 53"},
+		},
+		{
+			name: "legacy title format",
+			body: `<title>Boku no Kokoro no Yabai Yatsu capitulo 185.00 manhwa</title>`,
+			url:  "https://submanhwa.com/serie/boku-no-kokoro-no-yabai-yatsu/185.00",
+			want: []string{"Boku no Kokoro no Yabai Yatsu", "capitulo 185.00"},
+		},
+		{
+			name: "chapter name from url when title has no chapter",
+			body: `<title>Mi Novia ha sido Entrenada - NOVELA | SubManhwa</title>`,
+			url:  "https://submanhwa.com/serie/mi-novia-ha-sido-entrenada-novela-2/53",
+			want: []string{"Mi Novia ha sido Entrenada - NOVELA", "Capítulo 53"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			series, chapter := parseChapterNames(tc.body, tc.url)
+			if series != tc.want[0] || chapter != tc.want[1] {
+				t.Errorf("got (%q, %q), want (%q, %q)", series, chapter, tc.want[0], tc.want[1])
+			}
+		})
+	}
+}
+
 // TestSubManhwaParseSeries_SeriesName verifies the site suffix is trimmed from
 // the series title while inner dashes are preserved.
 func TestSubManhwaParseSeries_SeriesName(t *testing.T) {

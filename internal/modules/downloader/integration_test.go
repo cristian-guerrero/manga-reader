@@ -476,6 +476,38 @@ func TestIntegration_FetchMangaInfo_SubManhwa(t *testing.T) {
 	}
 }
 
+// TestIntegration_FetchMangaInfo_SubManhwaChapter verifica que un capitulo suelto
+// reporte nombres utilizables para las carpetas de descarga
+// (<site>/<serie>/<capitulo>), no el titulo completo de la pagina.
+func TestIntegration_FetchMangaInfo_SubManhwaChapter(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping integration test in short mode")
+	}
+
+	module := newTestModuleDownloader(t)
+
+	url := "https://submanhwa.com/serie/mi-novia-ha-sido-entrenada-novela-2/53"
+	info, err := module.FetchMangaInfo(url)
+	if err != nil {
+		t.Fatalf("Error fetching %s: %v", url, err)
+	}
+	if info == nil {
+		t.Fatal("Got nil SiteInfo")
+	}
+	if info.Type != "single" {
+		t.Fatalf("Expected single type, got %q", info.Type)
+	}
+	if len(info.Images) == 0 {
+		t.Error("Expected at least one image")
+	}
+	if info.SeriesName != "Mi Novia ha sido Entrenada - NOVELA" {
+		t.Errorf("SeriesName = %q", info.SeriesName)
+	}
+	if info.ChapterName != "Capítulo 53" {
+		t.Errorf("ChapterName = %q", info.ChapterName)
+	}
+}
+
 // TestIntegration_Timeout verifica que los timeouts funcionen correctamente
 func TestIntegration_Timeout(t *testing.T) {
 	if testing.Short() {
