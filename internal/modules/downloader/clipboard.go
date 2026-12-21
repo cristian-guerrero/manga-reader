@@ -122,6 +122,7 @@ func (m *Module) isValidURL(text string) bool {
 		"mangatoon.mobi",
 		"mairimashitairuma-kun.com",
 		"falcoscan.net",
+		"tmohentai.app",
 	}
 
 	for _, domain := range supported {

@@ -246,6 +246,19 @@ func TestCanHandle(t *testing.T) {
 				"https://hitomi.la/galleries/123.html",
 			},
 		},
+		{
+			name:       "TMOHentaiDownloader",
+			downloader: &TMOHentaiDownloader{},
+			validURLs: []string{
+				"https://tmohentai.app/view_uploads/19226",
+				"https://tmohentai.app/library/doujinshi/19226/work-title",
+				"https://www.tmohentai.app/view_uploads/19226",
+			},
+			invalidURLs: []string{
+				"https://example.com/page",
+				"https://zonatmo.com/view_uploads/12345",
+			},
+		},
 	}
 
 	for _, tc := range testCases {
@@ -343,6 +356,11 @@ func TestGetSiteID(t *testing.T) {
 			name:       "MairimashitaIrumaDownloader",
 			downloader: &MairimashitaIrumaDownloader{},
 			expectedID: "mairimashitairuma-kun.com",
+		},
+		{
+			name:       "TMOHentaiDownloader",
+			downloader: &TMOHentaiDownloader{},
+			expectedID: "tmohentai",
 		},
 	}
 

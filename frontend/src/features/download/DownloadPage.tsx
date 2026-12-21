@@ -239,7 +239,7 @@ export function DownloadPage() {
                                     {t('download.help.sitesKorean')}
                                 </p>
                                 <p className="text-xs p-2 rounded" style={{ backgroundColor: 'var(--color-surface-primary)', color: 'var(--color-text-primary)' }}>
-                                    ManhwaWeb.com · ZonaTMO.com · Submanhwa.com
+                                    ManhwaWeb.com · ZonaTMO.com · Submanhwa.com · TMOHentai.app
                                 </p>
                             </div>
                         </div>

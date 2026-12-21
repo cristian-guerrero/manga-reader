@@ -131,7 +131,7 @@ Wails v2 (Go 1.25 backend, React 18 + TypeScript + Vite frontend). State: Zustan
 - UI: When `autoUpdate=true` (default), banner is silent during download and pending-apply phases — only "App updated successfully" shows after restart. When `autoUpdate=false`, banner shows download button + "ready to install" message. Settings section has auto-update toggle + status.
 
 ## Downloader Module
-- 29 supported sites with per-algorithm concurrency config (parallel chapters + parallel images per chapter) stored in SQLite settings and editable via settings dialog in download page (gear icon)
+- 30 supported sites with per-algorithm concurrency config (parallel chapters + parallel images per chapter) stored in SQLite settings and editable via settings dialog in download page (gear icon)
 - ManhwaWeb API base is `https://api.manhwaweb.com` (moved from the old Railway host, which now returns 404 "Application not found"). Endpoints: `/manhwa/see/<slug>` (series) and `/chapters/see/<slug>` (chapter). Chapter numbers may come as strings with versions (e.g. `46_01`) and series chapters may leave `link` empty, using `versions[].link` instead.
 - Clipboard monitoring triggers auto-detection (`internal/modules/downloader/clipboard.go`)
 - Sites detected by URL patterns, each with dedicated `internal/modules/downloader/*.go` file:
@@ -140,7 +140,7 @@ Wails v2 (Go 1.25 backend, React 18 + TypeScript + Vite frontend). State: Zustan
   - Hentaiera.com · HentaiRead.io · Hentai2Read.com · Hentaivox.com · Hentaifox.com
   - IMHentai.xxx · IMHentai.to · Manga18.club · Comics18.org · Hentaifc.com
   - ComicPorn.xxx · E-Hentai.org · SubManhwa.com · Hentaiforce.net · lHentai.com
-  - 3Hentai.net · LectorHentai · MairimashitaIruma · FalcoScan.net
+  - 3Hentai.net · LectorHentai · MairimashitaIruma · FalcoScan.net · TMOHentai.app
 
 ## Network Server Module
 - Serves the complete React app on the local network at `0.0.0.0:8080` so other LAN devices can access it via browser

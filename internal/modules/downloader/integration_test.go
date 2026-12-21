@@ -7,7 +7,9 @@
 package downloader
 
 import (
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -408,6 +410,168 @@ func TestIntegration_FetchMangaInfo_IMHentaiTo(t *testing.T) {
 			}
 
 			t.Logf("Successfully fetched gallery: %s with %d images (%s)", info.SeriesName, len(info.Images), first.URL)
+		})
+	}
+}
+
+// TestIntegration_FetchMangaInfo_SubManhwa verifica que FetchMangaInfo liste todos
+// los capitulos de una serie. La pagina solo pinta el ultimo bloque de capitulos
+// en el HTML y el resto se carga por AJAX, asi que un scraping superficial
+// devuelve muy pocos capitulos.
+func TestIntegration_FetchMangaInfo_SubManhwa(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping integration test in short mode")
+	}
+
+	module := newTestModuleDownloader(t)
+
+	testCases := []struct {
+		url         string
+		minChapters int
+	}{
+		{url: "https://submanhwa.com/serie/mi-novia-ha-sido-entrenada-novela-2", minChapters: 300},
+		{url: "https://submanhwa.com/serie/boku-no-kokoro-no-yabai-yatsu", minChapters: 1},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.url, func(t *testing.T) {
+			info, err := module.FetchMangaInfo(tc.url)
+			if err != nil {
+				t.Fatalf("Error fetching %s: %v", tc.url, err)
+			}
+
+			if info == nil {
+				t.Fatal("Got nil SiteInfo")
+			}
+
+			if info.Type != "series" {
+				t.Fatalf("Expected series type, got %q", info.Type)
+			}
+			if info.SiteID != "submanhwa" {
+				t.Errorf("Expected SiteID 'submanhwa', got %q", info.SiteID)
+			}
+			if len(info.Chapters) < tc.minChapters {
+				t.Errorf("Got %d chapters, expected at least %d", len(info.Chapters), tc.minChapters)
+			}
+
+			// Chapters must come ordered from first to last (0.1, 1, 2, ...).
+			var prev float64
+			hasPrev := false
+			for _, c := range info.Chapters {
+				v, err := strconv.ParseFloat(c.ID, 64)
+				if err != nil {
+					hasPrev = false
+					continue
+				}
+				if hasPrev && v < prev {
+					t.Fatalf("Chapter %q is out of order (previous was %q)", c.ID, strconv.FormatFloat(prev, 'f', -1, 64))
+				}
+				if hasPrev && v == prev {
+					t.Fatalf("Duplicate chapter %q", c.ID)
+				}
+				prev, hasPrev = v, true
+			}
+
+			t.Logf("Fetched %d chapters for %s", len(info.Chapters), info.SeriesName)
+		})
+	}
+}
+
+// TestIntegration_FetchMangaInfo_SubManhwaChapter verifica que un capitulo suelto
+// reporte nombres utilizables para las carpetas de descarga
+// (<site>/<serie>/<capitulo>), no el titulo completo de la pagina.
+func TestIntegration_FetchMangaInfo_SubManhwaChapter(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping integration test in short mode")
+	}
+
+	module := newTestModuleDownloader(t)
+
+	url := "https://submanhwa.com/serie/mi-novia-ha-sido-entrenada-novela-2/53"
+	info, err := module.FetchMangaInfo(url)
+	if err != nil {
+		t.Fatalf("Error fetching %s: %v", url, err)
+	}
+	if info == nil {
+		t.Fatal("Got nil SiteInfo")
+	}
+	if info.Type != "single" {
+		t.Fatalf("Expected single type, got %q", info.Type)
+	}
+	if len(info.Images) == 0 {
+		t.Error("Expected at least one image")
+	}
+	if info.SeriesName != "Mi Novia ha sido Entrenada - NOVELA" {
+		t.Errorf("SeriesName = %q", info.SeriesName)
+	}
+	if info.ChapterName != "Capítulo 53" {
+		t.Errorf("ChapterName = %q", info.ChapterName)
+	}
+}
+
+// TestIntegration_FetchMangaInfo_TMOHentai verifica que FetchMangaInfo liste
+// todas las imagenes de un doujinshi desde la pagina lectora, tanto si se pasa
+// la URL de la serie (/library/...) como la del lector (/view_uploads/...).
+func TestIntegration_FetchMangaInfo_TMOHentai(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping integration test in short mode")
+	}
+
+	module := newTestModuleDownloader(t)
+
+	testCases := []string{
+		"https://tmohentai.app/library/doujinshi/19226/si-tan-solo-no-hubiera-cometido-ese-error-doraias-kazuyo-traduccion-de-terrordark",
+		"https://tmohentai.app/view_uploads/18916",
+	}
+
+	for _, url := range testCases {
+		t.Run(url, func(t *testing.T) {
+			info, err := module.FetchMangaInfo(url)
+			if err != nil {
+				t.Fatalf("Error fetching %s: %v", url, err)
+			}
+
+			if info == nil {
+				t.Fatal("Got nil SiteInfo")
+			}
+			if info.SiteID != "tmohentai" {
+				t.Errorf("Expected SiteID 'tmohentai', got %q", info.SiteID)
+			}
+			if info.Type != "single" {
+				t.Errorf("Expected single type, got %q", info.Type)
+			}
+			if info.SeriesName == "" {
+				t.Error("Expected SeriesName to be set")
+			}
+			if len(info.Images) == 0 {
+				t.Fatal("Expected at least one image")
+			}
+
+			first := info.Images[0]
+			if !strings.HasPrefix(first.URL, "https://") {
+				t.Errorf("Unexpected image URL %q", first.URL)
+			}
+			if first.Headers["Referer"] == "" {
+				t.Error("Expected Referer header on image requests")
+			}
+
+			// Pages must stay in order: 1.webp, 2.webp, ...
+			for i, img := range info.Images {
+				if !strings.Contains(img.URL, fmt.Sprintf("/%d.", i+1)) {
+					t.Fatalf("Image %d out of order: %q", i, img.URL)
+				}
+			}
+
+			resp, err := http.Head(first.URL)
+			if err != nil {
+				t.Fatalf("HEAD %s failed: %v", first.URL, err)
+			}
+			resp.Body.Close()
+			if resp.StatusCode != http.StatusOK {
+				t.Errorf("Image URL returned status %d", resp.StatusCode)
+			}
+
+			t.Logf("Successfully fetched work: %s with %d images (%s)", info.SeriesName, len(info.Images), first.URL)
 		})
 	}
 }
