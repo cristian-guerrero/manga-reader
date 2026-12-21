@@ -103,6 +103,7 @@ func NewModule(pm *database.DownloaderRepository, sm *database.SettingsRepositor
 			&NHentaiToDownloader{},
 			&MairimashitaIrumaDownloader{},
 			&FalcoScanDownloader{},
+			&TMOHentaiDownloader{},
 		},
 	}
 }

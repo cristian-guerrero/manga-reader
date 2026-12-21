@@ -7,6 +7,7 @@
 package downloader
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -505,6 +506,73 @@ func TestIntegration_FetchMangaInfo_SubManhwaChapter(t *testing.T) {
 	}
 	if info.ChapterName != "Capítulo 53" {
 		t.Errorf("ChapterName = %q", info.ChapterName)
+	}
+}
+
+// TestIntegration_FetchMangaInfo_TMOHentai verifica que FetchMangaInfo liste
+// todas las imagenes de un doujinshi desde la pagina lectora, tanto si se pasa
+// la URL de la serie (/library/...) como la del lector (/view_uploads/...).
+func TestIntegration_FetchMangaInfo_TMOHentai(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping integration test in short mode")
+	}
+
+	module := newTestModuleDownloader(t)
+
+	testCases := []string{
+		"https://tmohentai.app/library/doujinshi/19226/si-tan-solo-no-hubiera-cometido-ese-error-doraias-kazuyo-traduccion-de-terrordark",
+		"https://tmohentai.app/view_uploads/18916",
+	}
+
+	for _, url := range testCases {
+		t.Run(url, func(t *testing.T) {
+			info, err := module.FetchMangaInfo(url)
+			if err != nil {
+				t.Fatalf("Error fetching %s: %v", url, err)
+			}
+
+			if info == nil {
+				t.Fatal("Got nil SiteInfo")
+			}
+			if info.SiteID != "tmohentai" {
+				t.Errorf("Expected SiteID 'tmohentai', got %q", info.SiteID)
+			}
+			if info.Type != "single" {
+				t.Errorf("Expected single type, got %q", info.Type)
+			}
+			if info.SeriesName == "" {
+				t.Error("Expected SeriesName to be set")
+			}
+			if len(info.Images) == 0 {
+				t.Fatal("Expected at least one image")
+			}
+
+			first := info.Images[0]
+			if !strings.HasPrefix(first.URL, "https://") {
+				t.Errorf("Unexpected image URL %q", first.URL)
+			}
+			if first.Headers["Referer"] == "" {
+				t.Error("Expected Referer header on image requests")
+			}
+
+			// Pages must stay in order: 1.webp, 2.webp, ...
+			for i, img := range info.Images {
+				if !strings.Contains(img.URL, fmt.Sprintf("/%d.", i+1)) {
+					t.Fatalf("Image %d out of order: %q", i, img.URL)
+				}
+			}
+
+			resp, err := http.Head(first.URL)
+			if err != nil {
+				t.Fatalf("HEAD %s failed: %v", first.URL, err)
+			}
+			resp.Body.Close()
+			if resp.StatusCode != http.StatusOK {
+				t.Errorf("Image URL returned status %d", resp.StatusCode)
+			}
+
+			t.Logf("Successfully fetched work: %s with %d images (%s)", info.SeriesName, len(info.Images), first.URL)
+		})
 	}
 }
 

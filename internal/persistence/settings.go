@@ -167,6 +167,7 @@ func DefaultSettings() *Settings {
 			"lectorhentai.com": {MaxParallelChapters: 3, MaxParallelImages: 1},
 			"hentaifox.com":    {MaxParallelChapters: 2, MaxParallelImages: 1},
 			"nhentai.to":       {MaxParallelChapters: 2, MaxParallelImages: 1},
+			"tmohentai":        {MaxParallelChapters: 3, MaxParallelImages: 1},
 		},
 		AutoUpdate:         true,
 		UpdateChannel:      defaultUpdateChannel(),

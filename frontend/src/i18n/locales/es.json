@@ -183,7 +183,7 @@
     "help": {
       "title": "Cómo usar",
       "gettingStarted": "Primeros Pasos",
-      "gettingStartedDesc": "Descarga manga y doujinshi para lectura offline. Soporta 28 sitios con detección automática de contenido.",
+      "gettingStartedDesc": "Descarga manga y doujinshi para lectura offline. Soporta 30 sitios con detección automática de contenido.",
       "step1": "Copia una URL de manga/doujin de cualquier sitio soportado y pégala en el campo de entrada arriba.",
       "step2": "Haz clic en 'Descargar'. Para one-shots, la descarga comienza automáticamente. Para series, aparecerá un diálogo de selección de capítulos.",
       "step3": "Monitorea el progreso en el historial de descargas abaixo. Los elementos completados se pueden abrir directamente en el visor.",
@@ -192,7 +192,7 @@
       "clipboardSingle": "Los capítulos individuales y one-shots se descargarán automáticamente desde cualquier página de un sitio soportado.",
       "clipboardSeries": "Las series te redirigirán a la página de Descargas donde puedes seleccionar qué capítulos descargar.",
       "supportedSites": "Sitios Soportados",
-      "supportedSitesDesc": "28 sitios soportados en múltiples idiomas y tipos de contenido.",
+      "supportedSitesDesc": "30 sitios soportados en múltiples idiomas y tipos de contenido.",
       "sites Hentai": "Hentai y Doujinshi",
       "sitesGeneral": "Manga General",
       "sitesKorean": "Coreano / Manhwa",
